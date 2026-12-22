@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "Podcast.Data": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

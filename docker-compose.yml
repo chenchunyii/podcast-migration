@@ -1,0 +1,36 @@
+# 固定 project name：不管在哪個資料夾執行，container / volume / network 名稱都以 podcast_ 開頭
+name: podcast
+
+services:
+  mysql:
+    # 8.4 是 LTS 系列；只鎖到 minor，pull 時會拿到 8.4.x 的安全性修補
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      # ${VAR:?msg}：.env 沒設定就直接報錯，不會用空密碼把資料庫建起來
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?請在 .env 設定 MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER:?請在 .env 設定 MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?請在 .env 設定 MYSQL_PASSWORD}
+      # 正式 / demo 用的資料庫；podcast_dev 由 init 腳本另外建立
+      MYSQL_DATABASE: podcast
+      TZ: UTC
+    ports:
+      # 只綁本機：共用 Wi-Fi 上的人連不到，而且 Docker 的 port 轉發會繞過 ufw
+      # 5420 開發時用 SSH tunnel：ssh -N -L 3306:localhost:3306 gf63thin11sc
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 只在 volume 是空的（第一次初始化）時才會執行
+      - ./backend/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # 用 -h 127.0.0.1 走 TCP：初始化期間的暫時 server 是 skip-networking，
+      # 所以這段期間 ping 不會成功，避免 api / migrator 在初始化還沒結束時就開始連線
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+      start_interval: 2s
+
+volumes:
+  mysql-data:

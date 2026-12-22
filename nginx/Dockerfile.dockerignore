@@ -1,0 +1,8 @@
+# BuildKit 會優先使用「與 Dockerfile 同名 + .dockerignore」的檔案，
+# 只影響這個 image，不會影響 api / worker 等其他 image 的 build context。
+*
+!frontend/
+!nginx/default.conf
+frontend/node_modules
+frontend/dist
+frontend/.env*.local

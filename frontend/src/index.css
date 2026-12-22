@@ -1,0 +1,217 @@
+/* 深色主題：顏色集中在 CSS 變數，之後要加淺色模式只要覆寫這一組 */
+:root {
+  --bg: #0f1419;
+  --surface: #182028;
+  --surface-hover: #1f2933;
+  --border: #2a3541;
+  --text: #e3e8ee;
+  --muted: #8b98a5;
+  --accent: #5eb3f6;
+  --active-bg: #1d3448;
+  --error: #f47c7c;
+  --header-h: 3rem;
+
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+main {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--error);
+}
+
+/* ---- 站台標題列 ---- */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  padding: 0 1rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.site-header a {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.ep-no {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* ---- 列表頁 ---- */
+.episode-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.episode-list a {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  grid-template-areas:
+    'no title'
+    'no meta';
+  column-gap: 0.75rem;
+  padding: 0.75rem;
+  border-radius: 8px;
+  color: var(--text);
+}
+
+.episode-list a:hover {
+  background: var(--surface-hover);
+}
+
+.episode-list .ep-no {
+  grid-area: no;
+}
+
+.episode-list .title {
+  grid-area: title;
+}
+
+.episode-list .meta {
+  grid-area: meta;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 1.5rem 0;
+}
+
+.pager button {
+  padding: 0.4rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- 集數頁：播放器固定在上方，逐字稿在下方用整頁捲動 ---- */
+.player {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 5;
+  margin: 0 -1rem;
+  padding: 0.75rem 1rem;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+
+.player h1 {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.5;
+}
+
+.player .meta {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.player audio {
+  width: 100%;
+  display: block;
+}
+
+.transcript {
+  list-style: none;
+  margin: 0.5rem 0 40vh; /* 底部留白：最後幾段也能被捲到畫面中間 */
+  padding: 0;
+}
+
+.segment {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  /* 長逐字稿上千列：畫面外的列先不計算排版與繪製，捲動更順也更省電 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 2.4rem;
+  transition: background-color 0.2s;
+}
+
+.segment.active {
+  background: var(--active-bg);
+}
+
+.segment .ts {
+  flex: none;
+  min-width: 4.2rem;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.segment .ts:hover {
+  text-decoration: underline;
+}
+
+.follow-btn {
+  position: fixed;
+  bottom: 1.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.5rem 1.25rem;
+  background: var(--accent);
+  color: #0b1a26;
+  border: none;
+  border-radius: 999px;
+  font-weight: 600;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segment {
+    transition: none;
+  }
+}
