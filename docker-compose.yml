@@ -21,7 +21,7 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
       # 只在 volume 是空的（第一次初始化）時才會執行
-      - ./backend/mysql/init:/docker-entrypoint-initdb.d:ro
+      - ./mysql/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       # 用 -h 127.0.0.1 走 TCP：初始化期間的暫時 server 是 skip-networking，
       # 所以這段期間 ping 不會成功，避免 api / migrator 在初始化還沒結束時就開始連線
