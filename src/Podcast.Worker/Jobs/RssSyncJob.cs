@@ -29,6 +29,13 @@ namespace Podcast.Worker.Jobs
         /// <summary>上一輪拿到的 ETag，跨輪保留；worker 重啟後第一輪會抓完整 feed。</summary>
         private EntityTagHeaderValue? lastETag;
 
+        /// <summary>
+        /// 上一輪解析出的 items，與 lastETag 一起更新。
+        /// 304 只代表 RSS 沒變，DB 裡等待比對的集數可能已經變了（YouTubeSyncJob 剛建立），
+        /// 所以 304 時仍要拿這份資料再比對一次。
+        /// </summary>
+        private List<RssItem>? lastItems;
+
         private sealed record RssItem(string Guid, string Title, string? AudioUrl, int? DurationSec);
 
         protected override async Task ExecuteAsync(CancellationToken ct)
@@ -41,13 +48,7 @@ namespace Podcast.Worker.Jobs
             {
                 try
                 {
-                    List<RssItem>? items = await FetchLatestItemsAsync(feedUrl, ct);
-                    if (items is null)
-                    {
-                        logger.LogInformation("RSS 沒有變動（304），略過本輪");
-                        continue; // do...while 的 continue 會跳到 while 條件，等待下一個 tick
-                    }
-
+                    List<RssItem> items = await FetchLatestItemsAsync(feedUrl, ct);
                     await SyncAsync(items, ct);
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
@@ -59,22 +60,24 @@ namespace Podcast.Worker.Jobs
         }
 
         /// <summary>
-        /// 下載 RSS 並取出最新幾筆 item。feed 沒變動（304）時回傳 null。
+        /// 下載 RSS 並取出最新幾筆 item。feed 沒變動（304）時回傳上一輪的 items。
         /// </summary>
-        private async Task<List<RssItem>?> FetchLatestItemsAsync(string feedUrl, CancellationToken ct)
+        private async Task<List<RssItem>> FetchLatestItemsAsync(string feedUrl, CancellationToken ct)
         {
             HttpClient http = httpFactory.CreateClient(HttpClientName);
 
             using HttpRequestMessage req = new(HttpMethod.Get, feedUrl);
-            if (lastETag is not null)
+            // 兩個都有才送 If-None-Match：收到 304 時一定有上一輪的 items 可以用
+            if (lastETag is not null && lastItems is not null)
             {
                 req.Headers.IfNoneMatch.Add(lastETag);
             }
 
             using HttpResponseMessage resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (resp.StatusCode == HttpStatusCode.NotModified)
+            if (resp.StatusCode == HttpStatusCode.NotModified && lastItems is not null)
             {
-                return null;
+                logger.LogInformation("RSS 沒有變動（304），沿用上一輪的 {Count} 筆重新比對", lastItems.Count);
+                return lastItems;
             }
             _ = resp.EnsureSuccessStatusCode();
 
@@ -99,8 +102,9 @@ namespace Podcast.Worker.Jobs
                 items.Add(new RssItem(guid, title.Trim(), audioUrl, duration));
             }
 
-            // 解析成功才更新 ETag：中途失敗的話，下一輪仍會重抓完整 feed
+            // 解析成功才一起更新：中途失敗的話，下一輪仍會重抓完整 feed
             lastETag = resp.Headers.ETag;
+            lastItems = items;
             return items;
         }
 
