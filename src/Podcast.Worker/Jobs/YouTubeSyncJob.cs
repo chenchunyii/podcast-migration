@@ -12,6 +12,12 @@ namespace Podcast.Worker.Jobs
         IConfiguration config,
         ILogger<YouTubeSyncJob> logger) : BackgroundService
     {
+        /// <summary>
+        /// 沒有權限就看不到內容、也抓不到字幕的 availability。用黑名單：
+        /// 一般影片目前沒有值，但 yt-dlp 之後若改填 public，白名單會把所有影片默默跳過。
+        /// </summary>
+        private static readonly HashSet<string> SkippedAvailability = ["subscriber_only", "premium_only", "needs_auth"];
+
         protected override async Task ExecuteAsync(CancellationToken ct)
         {
             string channelUrl = config["YouTube:ChannelUrl"]
@@ -25,7 +31,22 @@ namespace Podcast.Worker.Jobs
 
                 try
                 {
-                    IReadOnlyList<YtDlpClient.VideoListItem> youtubeData = await ytDlp.ListVideosAsync($"{channelUrl.TrimEnd('/')}/streams", 20, ct);
+                    IReadOnlyList<YtDlpClient.VideoListItem> listed = await ytDlp.ListVideosAsync($"{channelUrl.TrimEnd('/')}/streams", 20, ct);
+
+                    // 會員限定等影片在這裡就濾掉，後面全部用 youtubeData：
+                    // 否則 GetVideoDetailAsync 會失敗，每輪都報錯並多等 30 秒
+                    List<YtDlpClient.VideoListItem> youtubeData = [];
+                    foreach (YtDlpClient.VideoListItem item in listed)
+                    {
+                        if (item.Availability is not null && SkippedAvailability.Contains(item.Availability))
+                        {
+                            logger.LogInformation("影片 {YoutubeId} 跳過：Availability={Availability}, Title={Title}",
+                                item.Id, item.Availability, item.Title);
+                            continue;
+                        }
+                        youtubeData.Add(item);
+                    }
+
                     List<string> youtubeIds = [.. youtubeData.Select(x => x.Id)];
                     List<string> existing = await db.Episodes
                                                 .Where(e => youtubeIds.Contains(e.YoutubeId))

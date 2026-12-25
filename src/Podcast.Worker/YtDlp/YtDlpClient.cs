@@ -4,42 +4,20 @@ namespace Podcast.Worker.YtDlp
 {
     public class YtDlpClient
     {
-        public record VideoListItem(string Id, string Title);
+        public record VideoListItem(string Id, string Title, string? Availability);
         public record VideoDetail(string Id, string LiveStatus, DateTime? PubDateUtc);
 
         private readonly string _exe = "yt-dlp";
 
-        // 列出頻道或播放清單最新的影片 ID
-        public async Task<string[]> GetLatestIdsAsync(string url, int count, CancellationToken ct)
-        {
-            string output = await RunAsync(
-                ["--flat-playlist", "--playlist-end", count.ToString(), "--print", "id", "--", url], ct);
-            return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        }
-
-        public async Task<string[]> GetLatestLiveVideoInfoAsync(string url, int count, CancellationToken ct)
-        {
-            string output = await RunAsync(
-                [
-                    "--flat-playlist",
-                    "--playlist-end",
-                    count.ToString(),
-                    "--print",
-                    "%(id)s\t%(title)s\t%(live_status)s",
-                    "--extractor-args", "youtube:lang=zh-TW",
-                    url
-                ], ct);
-            return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        }
-
-        // 只讀播放清單頁：快，一次請求。flat-playlist 拿不到 live_status 與時間，所以只取 id 和標題
+        // 只讀播放清單頁：快，一次請求。flat-playlist 拿不到 live_status 與時間，所以只取 id、availability 和標題。
+        // availability 在會員限定影片是 subscriber_only，一般影片沒有值（null）
         public async Task<IReadOnlyList<VideoListItem>> ListVideosAsync(string url, int count, CancellationToken ct)
         {
             string output = await RunAsync(
                 [
                     "--flat-playlist",
                     "--playlist-end", count.ToString(),
-                    "--print", "%(id)s\t%(title)s",
+                    "--print", "%(id)s\t%(availability)s\t%(title)s",
                     // YouTube 可能依地區回傳翻譯過的標題；RssSyncJob 要用標題比對，所以固定取 zh-TW 原標題
                     "--extractor-args", "youtube:lang=zh-TW",
                     "--socket-timeout", "30",
@@ -49,14 +27,18 @@ namespace Podcast.Worker.YtDlp
             List<VideoListItem> items = [];
             foreach (string line in SplitLines(output))
             {
-                // 只切第一個 \t：id 不會有 \t，其餘全部當標題，避免標題含 \t 時被切斷
-                string[] parts = line.Split('\t', 2);
-                if (parts.Length != 2)
+                // 只切前兩個 \t：id 與 availability 不會有 \t，其餘全部當標題，避免標題含 \t 時被切斷
+                string[] parts = line.Split('\t', 3);
+                if (parts.Length != 3)
                 {
                     throw new FormatException($"yt-dlp 清單輸出格式不符：{line}");
                 }
 
-                items.Add(new VideoListItem(parts[0], parts[1].Trim()));
+                // yt-dlp 沒有值時印 NA，在這裡轉成 null，不讓輸出格式的細節外流到 Job
+                string? availability = parts[1] == "NA" ? null : parts[1];
+
+                // 三個參數都是 string，用具名參數避免順序對錯時編譯器抓不到
+                items.Add(new VideoListItem(Id: parts[0], Title: parts[2].Trim(), Availability: availability));
             }
 
             return items;
