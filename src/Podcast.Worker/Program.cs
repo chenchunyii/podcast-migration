@@ -1,6 +1,7 @@
 using System.Net;
 using Podcast.Data;
 using Podcast.Worker.Jobs;
+using Podcast.Worker.Subtitles;
 using Podcast.Worker.YtDlp;
 
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
@@ -21,8 +22,10 @@ builder.Services.AddHttpClient(RssSyncJob.HttpClientName, static client =>
 });
 
 builder.Services.AddSingleton<YtDlpClient>();
+builder.Services.AddSingleton<TranscriptWriter>();
 builder.Services.AddHostedService<YouTubeSyncJob>();
 builder.Services.AddHostedService<RssSyncJob>();
+builder.Services.AddHostedService<SubtitleFetchJob>();
 
 IHost host = builder.Build();
 host.Run();
